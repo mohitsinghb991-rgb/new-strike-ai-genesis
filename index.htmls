@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>New Strike: AI Genesis - Pro</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body { margin:0; background:#050505; overflow:hidden; font-family:Courier New; }
+    canvas { display:block; }
+    #ui-layer {
+      position:absolute; top:10px; left:10px;
+      color:#00ffff; pointer-events:none;
+    }
+  </style>
+</head>
+<body>
+
+<div id="ui-layer">
+  <div style="width:200px;height:10px;border:1px solid #00ffff;">
+    <div id="hp-fill" style="height:100%;width:100%;background:#00ffff;"></div>
+  </div>
+  <p>SCORE: <span id="scoreText">0</span></p>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+// RESIZE FIX
+window.addEventListener("resize", () => {
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+});
+
+// IMAGES
+const playerImg = new Image(); playerImg.src = "player.png";
+const enemyImg  = new Image(); enemyImg.src  = "enemy.png";
+const bossImg   = new Image(); bossImg.src   = "boss.png";
+
+// STARS
+let stars=[];
+for(let i=0;i<100;i++){
+  stars.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,s:Math.random()*2});
+}
+
+// GAME OBJECTS
+let player={x:canvas.width/2,y:canvas.height-100,size:50,hp:100};
+let bullets=[], enemyBullets=[], enemies=[];
+let boss=null;
+let score=0;
+
+// SCREEN SHAKE
+let shake=0;
+
+// CONTROLS
+let keys={};
+onkeydown=e=>keys[e.key]=true;
+onkeyup=e=>keys[e.key]=false;
+
+// SHOOT
+function shoot(){
+  bullets.push({x:player.x+player.size/2-2,y:player.y,speed:10});
+  shake=6;
+}
+
+// ENEMY SPAWN
+setInterval(()=>{
+  if(!boss){
+    enemies.push({
+      x:Math.random()*(canvas.width-40),
+      y:-50,
+      size:40,
+      speed:2+Math.random()*2,
+      shootDelay:60+Math.random()*60
+    });
+  }
+},1000);
+
+// BOSS SPAWN
+function spawnBoss(){
+  boss={
+    x:canvas.width/2-80,
+    y:40,
+    size:160,
+    hp:300,
+    dir:3
+  };
+}
+
+// UPDATE
+function update(){
+  // STARS
+  stars.forEach(s=>{
+    s.y+=s.s;
+    if(s.y>canvas.height)s.y=0;
+  });
+
+  // PLAYER MOVE
+  if(keys["ArrowLeft"] && player.x>0) player.x-=7;
+  if(keys["ArrowRight"] && player.x<canvas.width-player.size) player.x+=7;
+  if(keys[" "] && Math.random()<0.08) shoot();
+
+  // BULLETS
+  for(let i=bullets.length-1;i>=0;i--){
+    bullets[i].y-=bullets[i].speed;
+    if(bullets[i].y<0) bullets.splice(i,1);
+  }
+
+  // ENEMIES + COLLISION (SAFE LOOP)
+  for(let ei=enemies.length-1;ei>=0;ei--){
+    let e=enemies[ei];
+    e.y+=e.speed;
+
+    // ENEMY SHOOT
+    e.shootDelay--;
+    if(e.shootDelay<=0){
+      enemyBullets.push({x:e.x+e.size/2,y:e.y+e.size,speed:5});
+      e.shootDelay=120;
+    }
+
+    // PLAYER HIT
+    if(e.y+e.size>player.y && e.x<player.x+player.size && e.x+e.size>player.x){
+      player.hp-=0.5;
+    }
+
+    // BULLET HIT
+    for(let bi=bullets.length-1;bi>=0;bi--){
+      let b=bullets[bi];
+      if(b.x>e.x && b.x<e.x+e.size && b.y>e.y && b.y<e.y+e.size){
+        enemies.splice(ei,1);
+        bullets.splice(bi,1);
+        score+=10;
+        scoreText.innerText=score;
+        shake=8;
+        break;
+      }
+    }
+  }
+
+  // ENEMY BULLETS
+  for(let i=enemyBullets.length-1;i>=0;i--){
+    let b=enemyBullets[i];
+    b.y+=b.speed;
+    if(b.x>player.x && b.x<player.x+player.size && b.y>player.y && b.y<player.y+player.size){
+      player.hp-=5;
+      enemyBullets.splice(i,1);
+      shake=10;
+    }
+  }
+
+  // BOSS LOGIC
+  if(score>=200 && !boss) spawnBoss();
+
+  if(boss){
+    boss.x+=boss.dir;
+    if(boss.x<0 || boss.x+boss.size>canvas.width) boss.dir*=-1;
+
+    for(let bi=bullets.length-1;bi>=0;bi--){
+      let b=bullets[bi];
+      if(b.x>boss.x && b.x<boss.x+boss.size && b.y>boss.y && b.y<boss.y+boss.size){
+        boss.hp-=5;
+        bullets.splice(bi,1);
+        shake=12;
+      }
+    }
+    if(boss.hp<=0){
+      boss=null;
+      score+=200;
+    }
+  }
+
+  // HP CLAMP
+  player.hp=Math.max(0,player.hp);
+  document.getElementById("hp-fill").style.width=player.hp+"%";
+}
+
+// DRAW
+function draw(){
+  ctx.save();
+  if(shake>0){
+    ctx.translate(Math.random()*shake,Math.random()*shake);
+    shake*=0.9;
+  }
+
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  stars.forEach(s=>ctx.fillRect(s.x,s.y,s.s,s.s));
+
+  // PLAYER
+  playerImg.complete
+    ? ctx.drawImage(playerImg,player.x,player.y,player.size,player.size)
+    : ctx.fillRect(player.x,player.y,player.size,player.size);
+
+  // BULLETS
+  ctx.fillStyle="yellow";
+  bullets.forEach(b=>ctx.fillRect(b.x,b.y,4,12));
+
+  // ENEMY BULLETS
+  ctx.fillStyle="orange";
+  enemyBullets.forEach(b=>ctx.fillRect(b.x,b.y,4,10));
+
+  // ENEMIES
+  enemies.forEach(e=>{
+    enemyImg.complete
+      ? ctx.drawImage(enemyImg,e.x,e.y,e.size,e.size)
+      : ctx.fillRect(e.x,e.y,e.size,e.size);
+  });
+
+  // BOSS
+  if(boss){
+    bossImg.complete
+      ? ctx.drawImage(bossImg,boss.x,boss.y,boss.size,boss.size)
+      : ctx.fillRect(boss.x,boss.y,boss.size,boss.size);
+  }
+
+  ctx.restore();
+
+  if(player.hp<=0){
+    ctx.fillStyle="white";
+    ctx.font="40px Courier New";
+    ctx.fillText("MISSION FAILED : AI SHUTDOWN",canvas.width/2-260,canvas.height/2);
+    return;
+  }
+
+  requestAnimationFrame(()=>{update();draw();});
+}
+
+draw();
+</script>
+</body>
+</html>
