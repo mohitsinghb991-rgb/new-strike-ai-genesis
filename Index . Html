@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>AI GENESIS – SUPER AI GAME CORE</title>
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<style>
+body{margin:0;overflow:hidden;background:#000;font-family:Arial}
+canvas{display:block}
+#ui,#map{position:fixed;color:#0ff;font-size:14px}
+#ui{top:10px;left:10px}
+#map{top:10px;right:10px;text-align:right}
+#controls{position:fixed;bottom:20px;width:100%;display:flex;justify-content:space-between;padding:0 20px}
+.btn{width:65px;height:65px;border-radius:50%;background:#022;border:2px solid #0ff;color:#0ff;font-size:20px}
+#chat{position:fixed;bottom:100px;left:10px;width:260px;background:#011;border:1px solid #0ff;padding:8px;color:#0ff;font-size:12px}
+#chatLog{height:120px;overflow:auto}
+#chat input,#chat button{width:100%;margin-top:5px;background:#000;color:#0ff;border:1px solid #0ff}
+</style>
+</head>
+
+<body>
+
+<div id="ui">HP:<span id="hp"></span><br>Gun:<span id="gun"></span><br>Shield:<span id="shield"></span><br>Level:<span id="level"></span></div>
+<div id="map">City: Neo City<br>Country: AI Nation<br>Weather: <span id="weather"></span></div>
+
+<div id="controls">
+<button class="btn" id="left">◀</button>
+<button class="btn" id="shoot">🔥</button>
+<button class="btn" id="right">▶</button>
+</div>
+
+<div id="chat">
+<div id="chatLog"></div>
+<input id="chatInput" placeholder="Talk to AI...">
+<button onclick="sendChat()">Send</button>
+<button onclick="startVoice()">🎤 Voice</button>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+/* ===== CORE ===== */
+const c=document.getElementById("c"),ctx=c.getContext("2d");
+function resize(){c.width=innerWidth;c.height=innerHeight}
+resize();onresize=resize;
+
+/* ===== AI MEMORY ===== */
+let aiMemory=JSON.parse(localStorage.getItem("AI_MEMORY"))||{
+ storyStage:1,trustLevel:0,lastEvents:[]
+};
+function saveMemory(){localStorage.setItem("AI_MEMORY",JSON.stringify(aiMemory));}
+
+/* ===== SPEAK ===== */
+function speak(t){
+ let u=new SpeechSynthesisUtterance(t);
+ u.lang="en-US";
+ speechSynthesis.cancel();
+ speechSynthesis.speak(u);
+ aiMemory.lastEvents.push(t);
+ if(aiMemory.lastEvents.length>5)aiMemory.lastEvents.shift();
+ saveMemory();
+}
+
+/* ===== GAME STATE ===== */
+let game=JSON.parse(localStorage.getItem("AI_GENESIS"))||{
+ hp:100,gun:1,level:1,exp:0,
+ shield:false,shieldTimer:0,
+ weather:"clear",paused:false,over:false
+};
+
+/* ===== PLAYER & NPC ===== */
+let player={x:innerWidth/2,y:innerHeight-80,size:40,speed:5};
+let npc={x:120,y:innerHeight-100,size:35,think:0};
+
+/* ===== OBJECTS ===== */
+let bullets=[],enemies=[],keys={};
+
+/* ===== INPUT ===== */
+onkeydown=e=>keys[e.key]=true;
+onkeyup=e=>keys[e.key]=false;
+left.ontouchstart=()=>keys["ArrowLeft"]=true;
+left.ontouchend=()=>keys["ArrowLeft"]=false;
+right.ontouchstart=()=>keys["ArrowRight"]=true;
+right.ontouchend=()=>keys["ArrowRight"]=false;
+shoot.ontouchstart=()=>keys[" "]=true;
+shoot.ontouchend=()=>keys[" "]=false;
+
+/* ===== CHAT ===== */
+const chatLog=document.getElementById("chatLog");
+function logChat(w,m){chatLog.innerHTML+=`<div><b>${w}:</b> ${m}</div>`;chatLog.scrollTop=9999;}
+function sendChat(){let m=chatInput.value.trim();if(!m)return;logChat("You",m);aiReply(m);chatInput.value="";}
+function aiReply(m){
+ let r="Acknowledged.";
+ if(m.includes("help"))r="I will protect you.";
+ if(m.includes("enemy"))r="Enemy AI adapting.";
+ logChat("AI",r);speak(r);
+}
+
+/* ===== UPDATE ===== */
+function update(){
+ npc.think++;
+
+ if(keys["ArrowLeft"]&&player.x>0)player.x-=player.speed;
+ if(keys["ArrowRight"]&&player.x<c.width-40)player.x+=player.speed;
+
+ if(keys[" "]&&Math.random()<0.2)
+  bullets.push({x:player.x+18,y:player.y,speed:9,dmg:12});
+
+ bullets.forEach((b,i)=>{b.y-=b.speed;if(b.y<0)bullets.splice(i,1);});
+
+ enemies.forEach((e,ei)=>{
+  e.y+=e.speed;
+  bullets.forEach((b,bi)=>{
+   if(b.x>e.x&&b.x<e.x+40&&b.y>e.y&&b.y<e.y+40){
+    e.hp-=b.dmg;bullets.splice(bi,1);
+    if(e.hp<=0){
+     enemies.splice(ei,1);
+     game.exp+=10;
+     if(game.exp>=50){
+      game.exp=0;game.level++;game.gun++;
+      aiMemory.trustLevel++;
+      speak("Weapon upgraded.");
+     }
+    }
+   }
+  });
+ });
+
+ /* ===== AI STORY ===== */
+ if(game.level===2&&aiMemory.storyStage===1){
+  speak("Neo City is under attack.");
+  aiMemory.storyStage=2;
+ }
+ if(game.level===4&&aiMemory.storyStage===2){
+  speak("Enemy AI is learning.");
+  aiMemory.storyStage=3;
+ }
+ if(aiMemory.trustLevel>5&&npc.think%240===0)
+  speak("I trust your command.");
+
+}
+
+/* ===== DRAW LOOP ===== */
+function draw(){
+ ctx.fillStyle="#000";ctx.fillRect(0,0,c.width,c.height);
+ ctx.fillStyle="#0ff";ctx.fillRect(player.x,player.y,40,40);
+ ctx.fillStyle="red";enemies.forEach(e=>ctx.fillRect(e.x,e.y,40,40));
+ update();
+ requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
